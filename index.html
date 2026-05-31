@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dipitt · Market Intelligence Portal</title>
+
+<!-- Tailwind (Play CDN) — styling utilities only. All app logic below is dependency-free Vanilla JS. -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- Chart.js — used only by the Compare tab -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          brand: {
+            50:  '#FEF2F2', 100: '#FEE2E2', 200: '#FECACA',
+            600: '#B91C1C', 700: '#991B1B', 800: '#7F1D1D', 900: '#641515'
+          },
+          ink:   '#1F2226',
+          slate0:'#F7F6F4',
+          slate1:'#ECEAE6'
+        },
+        fontFamily: {
+          display: ['Fraunces', 'Georgia', 'serif'],
+          sans: ['Archivo', 'system-ui', 'sans-serif']
+        }
+      }
+    }
+  }
+</script>
+
+<style>
+  :root { --brand:#991B1B; --ink:#1F2226; }
+  html { scroll-behavior:smooth; }
+  body { font-family:'Archivo',system-ui,sans-serif; color:var(--ink);
+         background:
+           radial-gradient(1200px 500px at 85% -10%, rgba(153,27,27,0.06), transparent 60%),
+           radial-gradient(900px 400px at -10% 110%, rgba(31,34,38,0.05), transparent 55%),
+           #F7F6F4; }
+  h1,h2,h3,.font-display { font-family:'Fraunces',Georgia,serif; }
+  .tab-btn { position:relative; transition:color .18s ease; }
+  .tab-btn[data-active="true"] { color:var(--brand); }
+  .tab-btn[data-active="true"]::after {
+    content:""; position:absolute; left:0; right:0; bottom:-1px; height:3px;
+    background:var(--brand); border-radius:3px 3px 0 0;
+  }
+  .panel { animation:fade .35s ease; }
+  @keyframes fade { from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);} }
+  .na { color:#9CA3AF; font-style:italic; font-weight:500; }
+  .grain::before{
+    content:""; position:fixed; inset:0; pointer-events:none; opacity:.025; z-index:0;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  input[type=range]{ accent-color:var(--brand); }
+  .src { font-size:11px; letter-spacing:.02em; color:#7A7E85; }
+  ::selection{ background:#FECACA; }
+
+  /* Diaspora gauge */
+  .chip{ display:inline-flex; flex-direction:column; gap:1px; padding:8px 12px; border:1px solid #ECEAE6; border-radius:10px; background:#fff; }
+  /* Hotspot SVG map pins */
+  @keyframes pinPing { 0%{ transform:scale(1); opacity:.5; } 70%{ transform:scale(2.8); opacity:0; } 100%{ transform:scale(2.8); opacity:0; } }
+  .pin-ping{ transform-box:fill-box; transform-origin:center; animation:pinPing 2.2s cubic-bezier(0,0,.2,1) infinite; }
+  .map-pin{ cursor:pointer; }
+  .map-pin .pin-label{ opacity:0; transition:opacity .15s ease; }
+  .map-pin:hover .pin-label{ opacity:1; }
+  .map-pin:hover .pin-core{ stroke:#991B1B; }
+</style>
+</head>
+
+<body class="grain min-h-screen antialiased">
+
+<!-- ============================ HEADER / GLOBAL STATE BAR ============================ -->
+<header class="sticky top-0 z-30 bg-slate0/90 backdrop-blur border-b border-slate1">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3">
+      <div class="flex items-center gap-3">
+        <div class="h-10 w-10 rounded-lg bg-brand-700 text-white grid place-items-center font-display text-xl font-semibold shadow-sm">D</div>
+        <div class="leading-tight">
+          <div class="font-display text-xl font-semibold tracking-tight">Dipitt <span class="text-brand-700">·</span> Market Intelligence</div>
+          <div class="text-[11px] uppercase tracking-[0.18em] text-gray-500">ITT Foods · Export Expansion Portal</div>
+        </div>
+      </div>
+
+      <!-- Global controls -->
+      <div class="flex items-center gap-2">
+        <div class="flex flex-col">
+          <label for="countrySel" class="text-[10px] uppercase tracking-wider text-gray-500 mb-0.5 pl-1">Target Country</label>
+          <select id="countrySel"
+            class="bg-white border border-slate1 rounded-lg px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-700/40 min-w-[170px]"></select>
+        </div>
+        <div class="flex flex-col">
+          <label for="yearSel" class="text-[10px] uppercase tracking-wider text-gray-500 mb-0.5 pl-1">Year</label>
+          <select id="yearSel"
+            class="bg-white border border-slate1 rounded-lg px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-700/40">
+            <option>2024</option><option selected>2025</option><option>2026</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab nav -->
+    <nav id="tabNav" class="flex gap-1 sm:gap-5 overflow-x-auto -mb-px text-sm font-semibold whitespace-nowrap"></nav>
+  </div>
+</header>
+
+<!-- Active-market ribbon -->
+<div class="bg-brand-700 text-white">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-1.5 text-xs sm:text-sm flex items-center justify-between">
+    <span>Now analysing: <strong id="ribbonCountry" class="font-display"></strong> · FY <span id="ribbonYear"></span></span>
+    <span class="hidden sm:inline opacity-80">Prepared for Export Dept · Dipitt</span>
+  </div>
+</div>
+
+<!-- ============================ MAIN ============================ -->
+<main class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-7">
+  <div id="tabContent"></div>
+
+  <!-- Governance footer -->
+  <footer class="mt-12 border-t border-slate1 pt-6 pb-10 text-xs text-gray-500">
+    <p class="mb-1"><strong class="text-ink">Data Governance — Absolute Truth Mandate.</strong>
+      Every metric carries a source line. Approved bodies only: Statista, IMARC, World Bank, IGD, Nielsen, Euromonitor, national census databases, official ministries.
+      Wikipedia, blogs, and uncited estimates are excluded by policy.</p>
+    <p>Any field reading <span class="na">NOT AVAILABLE — Manual verification required by Export Team</span> could not be traced to an authorised research body and must be populated from a verified internal report before circulation. Edits made in-session are not saved on refresh — update the source data object for permanent values.</p>
+  </footer>
+</main>
+
+<!-- ============================ APPLICATION LOGIC (Vanilla ES6+) ============================ -->
+<script>
+"use strict";
+
+/* ------------------------------------------------------------------ */
+/*  GLOBAL STATE                                                       */
+/* ------------------------------------------------------------------ */
+const STATE = {
+  target_country: "United Kingdom",
+  current_year: "2025",
+  active_tab: "size",
+  // scorecard scores held in-session, keyed by country (analyst input)
+  scores: {},
+  // markets selected in the Compare tab
+  compare_selection: ["United Kingdom", "United States", "United Arab Emirates", "Saudi Arabia"]
+};
+
+const NA = "NOT AVAILABLE — Manual verification required by Export Team";
+const naSpan = `<span class="na">${NA}</span>`;
+
+/* ------------------------------------------------------------------ */
+/*  DATA LAYER                                                         */
+/*  value = display string. src = approved-body attribution.          */
+/*  Structurally-traceable fields are seeded. Precise commercial       */
+/*  figures use the NOT AVAILABLE fail-safe per the governance law.    */
+/* ------------------------------------------------------------------ */
+const MARKET_DATA = {
+
+  /* ===== UNITED KINGDOM — populated from Dipitt UK Market Entry report (IGD/Kantar/ONS/Mintel/NielsenIQ) ===== */
+  "United Kingdom": {
+    flag: "🇬🇧",
+    size: {
+      market_value:   { value: NA, src: "UK report gives channel sizes, not a total sauces & condiments category value — verify a Euromonitor/Mintel category figure" },
+      cagr:           { value: "8.5% online grocery; 9–11% food & beverage online (2024–28)", src: "IGD / Statista, 2024" },
+      ecom_share:     { value: "~12–15% of grocery (2024) → ~20–22% by 2028", src: "Kantar Worldpanel, 2024" },
+      online_grocery: { value: "£17.3B (2024) → £25.7B by 2028", src: "IGD, 2024, UK Online Grocery Market Report" },
+      platforms: {
+        value: ["Ocado (pure-play, premium)", "Amazon UK / Amazon Fresh", "Tesco.com", "Sainsbury's online", "ASDA / Morrisons online", "Deliveroo / Getir (q-commerce)", "MyDeshi / Asian Cookshop (ethnic specialty)"],
+        src: "IGD, 2024 / operator disclosures"
+      }
+    },
+    competition: [
+      { brand:"Nando's PERi-PERi", origin:"UK / South Africa", share:"~15%", price:"£3.00 / 250ml", footprint:"High", threat:"High", counter:"Dipitt Peri Peri ~£2.39 vs £3.00–3.50 — 20–30% cheaper at comparable volume; appear on every platform Nando's occupies" },
+      { brand:"Heinz", origin:"USA (Kraft Heinz)", share:"~22% (all sauces)", price:"£1.89 / 342g", footprint:"High", threat:"Med", counter:"Different (mainstream ketchup) target — brand-trust benchmark; Dipitt targets the South Asian palate" },
+      { brand:"Lea & Perrins", origin:"UK (Kraft Heinz)", share:"~8%", price:"£2.50 / 150ml", footprint:"High", threat:"Med", counter:"Dipitt Worcestershire ~£2.39 / 300g vs smaller L&P pack — 2x volume at lower price" },
+      { brand:"Blue Dragon", origin:"UK (Premier Foods)", share:"~7%", price:"£2.00 / 380ml", footprint:"High", threat:"Med", counter:"Limited South Asian authenticity; Dipitt's Pakistani provenance is the differentiator" },
+      { brand:"Frank's RedHot", origin:"USA (McCormick)", share:"~5%", price:"£2.79 / 354ml", footprint:"High", threat:"Med", counter:"Dipitt Buffalo £2.39 vs £2.50–3.00 — competitive on price + provenance" },
+      { brand:"Ahmed Foods", origin:"Pakistan (UK distribution)", share:"~4%", price:"£1.99 / 330g", footprint:"Med", threat:"High", counter:"MOST DIRECT COMPETITOR — Dipitt's premium positioning + broader SKU range must win here" }
+    ],
+    competition_src: "NielsenIQ / Mintel, 2024 (share, estimates); platform price audit — Ocado/Tesco/Amazon UK, May 2025",
+    demographics: {
+      population:  { value: "≈ 68 million", src: "World Bank / ONS, latest available" },
+      diaspora:    { value: "Pakistani ≈ 1.17M · British South Asian total ≈ 4.2M · British Muslims ≈ 3.9M (UK halal food market ≈ £2.6B)", src: "ONS Census 2021 / Mintel, 2023" },
+      age_cohort:  { value: "British South Asians aged 25–40 ≈ 1.5M+ (cohort count, not a national %)", src: "ONS Census 2021 cross-tab" },
+      cities:      { value: [
+        {name:"London", note:"East + West London — top SA density", x:68, y:84},
+        {name:"Birmingham", note:"Major South Asian population centre", x:50, y:60},
+        {name:"Leicester", note:"South Asian-majority pockets", x:58, y:58},
+        {name:"Leeds / Sheffield", note:"Yorkshire cluster", x:60, y:44},
+        {name:"Manchester", note:"North-west hub", x:48, y:46},
+        {name:"Bradford", note:"High Pakistani-origin share", x:54, y:38}
+      ], src: "ONS Census 2021" },
+      profile:     { value: "≈ 28M UK adults buy groceries online; AOV £45–80; over-indexes 25–44, urban, ABC1; ~74% of online purchases via smartphone", src: "Kantar Worldpanel / IMRG, 2024" }
+    },
+    diaspora_metrics: { pak:1.17, sa:4.2, muslim:3.9, pop:68 },
+    scorecard_seed: { size:4, digital:5, gap:4, align:5, regf:4 },   // 22/25 per UK report
+    kpi_seed: { sku:"10 hero SKUs (Phase 1)", ctr:">6% Amazon UK / >5% Ocado", cr:">12%", aov:"£55+", repeat:">25% (90-day)" }
+  },
+
+  /* ===== UNITED STATES — populated from Dipitt US Market Entry report (FMI/Grand View/Census/Pew/IBISWorld/Mintel) ===== */
+  "United States": {
+    flag: "🇺🇸",
+    size: {
+      market_value:   { value: "Hot-sauce sub-segment ≈ $1.6B+ (NOT the total condiments category — total not separately sourced)", src: "IBISWorld, 2024 (hot sauce sub-segment)" },
+      cagr:           { value: "11.5% online grocery (2024–30)", src: "Grand View Research, 2024" },
+      ecom_share:     { value: "13.4% of grocery (2024) → ~22–25% by 2030", src: "FMI U.S. Grocery Shopper Trends, 2024" },
+      online_grocery: { value: "$137.4B (2024) → $256B by 2030", src: "FMI / Grand View Research, 2024" },
+      platforms: {
+        value: ["Amazon US (Fresh / Whole Foods / Prime)", "Walmart.com / Walmart+", "Instacart (1,400+ retailers)", "Target.com (Shipt)", "Thrive Market (halal/specialty)", "Patel Brothers / Swad (SA specialty)", "TikTok Shop / Instagram", "DoorDash / Gopuff (q-commerce)"],
+        src: "FMI / Brick Meets Click, 2024"
+      }
+    },
+    competition: [
+      { brand:"Frank's RedHot", origin:"USA (McCormick)", share:"~31% (hot sauce)", price:"$3.96 / ~340g", footprint:"Very High", threat:"High", counter:"Different flavour segment; Dipitt Buffalo $2.99 vs $3.96 + halal" },
+      { brand:"Cholula", origin:"Mexico (McCormick)", share:"~13%", price:NA, footprint:"High", threat:"Med", counter:"Different category; Dipitt Chipotle $3.29 = white space, no direct competitor below $4.99" },
+      { brand:"Tabasco (McIlhenny)", origin:"USA", share:"~10%", price:"$1.99 / 60ml", footprint:"High", threat:"Med", counter:"Dipitt 60ml equivalent $1.09 undercuts the same format" },
+      { brand:"Huy Fong (Sriracha)", origin:"USA (Vietnamese-American)", share:"~9%", price:"$6.99 / 510g", footprint:"High", threat:"High", counter:"Dipitt Sriracha $3.49 vs $6.99 — 50% cheaper, halal, consistently available post-shortage" },
+      { brand:"Nando's PERi-PERi", origin:"South Africa (UK HQ)", share:"~4%", price:"$4.99 / bottle", footprint:"Med", threat:"Med", counter:"Dipitt Peri Peri $2.99 vs $4.99 — 40% cheaper, same 3 variants; Amazon search-intercept" },
+      { brand:"Lea & Perrins", origin:"UK (Kraft Heinz)", share:"Worcestershire leader (~$200M US, est.)", price:"$8.99 / 283g", footprint:"Med", threat:"Med", counter:"LARGEST gap: Dipitt $2.99 vs $8.99 — 67% cheaper" },
+      { brand:"Melinda's", origin:"USA", share:"Specialty premium", price:"$5.99", footprint:"Low-Med", threat:"Low", counter:"Dipitt Mango Habanero $2.59 vs $5.99 — 57% cheaper, mass-accessible" },
+      { brand:"Ahmed Foods / Shan", origin:"Pakistan (US distribution)", share:"Diaspora channel", price:"$3.49", footprint:"Low", threat:"Med", counter:"Direct diaspora overlap — differentiate via mainstream e-com presence + pricing" }
+    ],
+    competition_src: "IBISWorld, 2024 (hot-sauce share); McCormick/Kraft Heinz filings; live Amazon.com / Walmart.com price audit, March 2026",
+    demographics: {
+      population:  { value: "≈ 335 million", src: "World Bank / US Census, latest available" },
+      diaspora:    { value: "Pakistani-American ≈ 700K–800K · South Asian-American total ≈ 5.4M · Muslim Americans ≈ 3.45M · SA median household income $119K", src: "US Census ACS 2022 / MPI 2023 / Pew Research 2023" },
+      age_cohort:  { value: "Millennials ≈ 72M + Gen Z ≈ 69M; 64% of 18–34 tried a new ethnic sauce in 6 months", src: "US Census / Mintel US Condiments, 2024" },
+      cities:      { value: [
+        {name:"New York / NJ", note:"Largest SA metro", x:88, y:40},
+        {name:"Houston", note:"Fast-growing SA community", x:50, y:82},
+        {name:"Chicago", note:"Midwest SA hub", x:66, y:42},
+        {name:"Dallas / Ft Worth", note:"Texas SA growth", x:48, y:70},
+        {name:"LA / Bay Area", note:"West-coast SA + tech wealth", x:10, y:60},
+        {name:"Washington DC", note:"High-income SA metro", x:84, y:50}
+      ], src: "US Census ACS 2022" },
+      profile:     { value: "73% post-pandemic online retention; ≈ 22M hot-sauce enthusiasts; AOV $45–75; ~65% of e-com via mobile", src: "FMI 2024 / IBISWorld 2024 / eMarketer 2024" }
+    },
+    diaspora_metrics: { pak:0.75, sa:5.4, muslim:3.45, pop:335 },
+    scorecard_seed: { size:5, digital:5, gap:5, align:5, regf:3 },   // 23/25 per US report — level with UAE benchmark
+    kpi_seed: { sku:"10 hero SKUs (Phase 1)", ctr:">6% Amazon US / >5% Walmart.com", cr:">12%", aov:"$55+", repeat:">25% (90-day)" }
+  },
+
+  /* ===== UAE — Dipitt's benchmark market; populated from Dipitt UAE Refined report (Statista/Mordor/Euromonitor/ILO/FCSC) ===== */
+  "United Arab Emirates": {
+    benchmark: true,            // Dipitt historical benchmark market — scorecard fixed at 23/25
+    flag: "🇦🇪",
+    size: {
+      market_value:   { value: NA, src: "Report gives channel sizes + a derived 4–6% sauce e-com share, not a total category value — verify a Euromonitor UAE condiments figure" },
+      cagr:           { value: "14.2% online grocery (to 2029); 13.5% food & beverage online", src: "Mordor Intelligence / Statista, 2024" },
+      ecom_share:     { value: "~12–14% of grocery (2024) → ~22–25% by 2029 (highest in MENA)", src: "Statista, UAE Online Grocery, 2024" },
+      online_grocery: { value: "AED 8.1B / USD 2.2B (2024) → AED 15.8B by 2029", src: "Statista / Mordor Intelligence, 2024" },
+      platforms: {
+        value: ["Amazon.ae (FBA Dubai hub)", "Noon UAE / Noon Daily", "Talabat Mart (~35% q-commerce)", "Carrefour UAE / Lulu (online)", "InstaShop (ethnic/grocery)", "TikTok Shop UAE"],
+        src: "eMarketer MENA, 2024 / operator disclosures"
+      }
+    },
+    competition: [
+      { brand:"Heinz", origin:"USA (Kraft Heinz)", share:"~22%", price:"AED 10.50 / 342g", footprint:"High", threat:"Med", counter:"Different product type (ketchup); no South Asian identity or halal-authenticity story" },
+      { brand:"Maggi (Nestlé)", origin:"Switzerland", share:"~12%", price:"AED 8.25 / 200ml", footprint:"High", threat:"Med", counter:"Different category; no Peri Peri or Pakistani sauce positioning" },
+      { brand:"Nando's PERi-PERi", origin:"South Africa", share:"~5%", price:"AED 18.95 / 250ml", footprint:"High", threat:"High", counter:"DIRECT Peri Peri competitor; Dipitt's QSR credibility (McDonald's UAE since 2022) is the counter-weapon; AED 11–12 vs 18.95" },
+      { brand:"Tabasco (McIlhenny)", origin:"USA", share:"~6%", price:"AED 9.95 / 60ml", footprint:"Med", threat:"Med", counter:"60ml at AED 9.95 vs Dipitt 300g at AED 9–10 = 5x volume at the same price" },
+      { brand:"SADAFCO", origin:"Saudi Arabia", share:"~9%", price:"AED 3.50 / 350g", footprint:"Med", threat:"Low", counter:"Budget tier; Dipitt occupies affordable premium above SADAFCO" },
+      { brand:"Flying Goose Sriracha", origin:"Thailand", share:"~4%", price:"AED 13.50 / 455ml", footprint:"Med", threat:"Med", counter:"Dipitt Sriracha 510g at AED 12–13 undercuts on volume + price" },
+      { brand:"Shan / Mehran (ethnic)", origin:"Pakistan", share:"<2% (ethnic channel)", price:"AED 7.50 / 100g (Shan)", footprint:"Low", threat:"High", counter:"LARGEST gap — proves a Pakistani brand wins; premium SA digital shelf is empty; Dipitt alone has QSR + retail + digital potential" }
+    ],
+    competition_src: "Euromonitor, UAE Condiments & Sauces, 2024 (shares, derived estimates); competitor prices observed on Amazon.ae / Carrefour UAE, 2024",
+    demographics: {
+      population:  { value: "≈ 10.7 million", src: "World Bank / UAE FCSC, latest available" },
+      diaspora:    { value: "Pakistani ≈ 1.2–1.5M · South Asian total ≈ 5.5–6M (~60% of population — highest SA density of any non-SA country) · ~76% Muslim", src: "ILO Global Estimates 2022 / UAE FCSC 2023" },
+      age_cohort:  { value: "Median age 33; 91% of 25–34s buy groceries online; Gen Z 18–24 ≈ 1.2M", src: "eMarketer MENA 2024 / UAE FCSC 2023" },
+      cities:      { value: [
+        {name:"Dubai", note:"~65% of UAE e-com; Amazon FBA hub", x:60, y:44},
+        {name:"Abu Dhabi", note:"~25% of UAE e-com; higher income", x:32, y:62},
+        {name:"Sharjah", note:"Largest working-class SA cluster", x:68, y:38},
+        {name:"Northern Emirates", note:"Phase-2 expansion", x:78, y:30}
+      ], src: "DET Dubai Statistics Centre / ADDED, 2023" },
+      profile:     { value: "Online grocery AOV AED 120–180; ~80% of purchases via mobile; women drive ~75% of food purchase decisions", src: "Euromonitor UAE / GSMA / NielsenIQ, 2023–24" }
+    },
+    diaspora_metrics: { pak:1.35, sa:5.75, muslim_pct:76, pop:10.7 },
+    scorecard_seed: { size:4, digital:5, gap:4, align:5, regf:5 },   // 23/25 per UAE report — matches the hardcoded benchmark
+    kpi_seed: { sku:"10 hero SKUs (Phase 1)", ctr:">7% Arabic / >5% English", cr:">10%", aov:"AED 130+", repeat:">30% (90-day)" }
+  },
+
+  /* ===== SAUDI ARABIA — populated from Dipitt KSA Refined report (IMARC/Statista/Euromonitor/CST/SAMA) ===== */
+  "Saudi Arabia": {
+    flag: "🇸🇦",
+    size: {
+      market_value:   { value: NA, src: "Sauce/condiment e-com share negligible (<2%); no total category value sourced — verify a Euromonitor KSA condiments figure" },
+      cagr:           { value: "15.87% online grocery (to 2033); 18% food & beverage online (2026–32)", src: "IMARC Group / Statista, 2024" },
+      ecom_share:     { value: "~6–8% of grocery (2024) → ~20–25% by 2033 (tripling)", src: "IMARC Group / Statista, 2024" },
+      online_grocery: { value: "$1.54B (2024) → $5.93B by 2033", src: "IMARC Group, 2024" },
+      platforms: {
+        value: ["Amazon.sa", "Noon KSA / Noon Daily", "Nana Direct / HungerStation (30+ dark stores)", "BinDawood / Carrefour KSA (online)", "Snapchat / TikTok Shop", "Ethnic specialty online"],
+        src: "IMARC Group, 2024 / operator disclosures"
+      }
+    },
+    competition: [
+      { brand:"SADAFCO", origin:"Saudi Arabia", share:"15.7%", price:"SAR 2.25 / 135g", footprint:"Low", threat:"Low", counter:"Offline-only, no e-com strategy — premium digital shelf wide open above it" },
+      { brand:"Nestlé / Maggi", origin:"Switzerland", share:"11.5%", price:"SAR 11.28 / 200ml", footprint:"High", threat:"Med", counter:"Different taste profile; no South Asian authenticity" },
+      { brand:"Mehran", origin:"Pakistan", share:"11.3% (spices #3)", price:"SAR 12.95 / 100g", footprint:"Low", threat:"High", counter:"LARGEST gap — proves SA brands win; the sauce sub-category online is empty" },
+      { brand:"Pure Food", origin:"Saudi Arabia", share:"~10%", price:NA, footprint:"Low", threat:"Low", counter:"Different cuisine segment; retail-focused" },
+      { brand:"Kraft Heinz", origin:"USA", share:"~8.5%", price:"SAR 10.47 / 342g", footprint:"High", threat:"Med", counter:"Different product type (ketchup); no Pakistani identity" },
+      { brand:"Tabasco (McIlhenny)", origin:"USA", share:"Premium niche", price:"SAR 28.75 / 150ml", footprint:"Med", threat:"Low", counter:"Dipitt 300–500ml at SAR 16 = 3–4x volume at roughly half the price" }
+    ],
+    competition_src: "Euromonitor / category estimates, 2024 (shares); competitor prices observed across Amazon.sa / Noon / Panda, 2024",
+    demographics: {
+      population:  { value: "≈ 37 million", src: "World Bank / GASTAT, latest available" },
+      diaspora:    { value: "Pakistani ≈ 1.81–2.64M (≈2.23M) · South Asian total ≈ 6M+ · women drive 74.6% of online purchases", src: "ILO migrant-stock derived / CST 2023" },
+      age_cohort:  { value: "Median age 29.6; 65%+ under 40; 25–34 highest online frequency", src: "GASTAT (KSA market report)" },
+      cities:      { value: [
+        {name:"Riyadh", note:"35% of KSA e-com; largest Pakistani community", x:58, y:52},
+        {name:"Jeddah", note:"Trade port; food-forward culture", x:24, y:56},
+        {name:"Dammam / E. Province", note:"High-income workforce", x:84, y:46},
+        {name:"Mecca / Medina", note:"Halal signal; long-term", x:30, y:48}
+      ], src: "GASTAT / KSA market report" },
+      profile:     { value: "Online grocery AOV SAR 50–90; 78% mobile commerce; 79% cashless; women 74.6% of online purchases", src: "CST 2023 / SAMA" }
+    },
+    diaspora_metrics: { pak:2.23, sa:6.0, pop:37 },
+    scorecard_seed: { size:4, digital:4, gap:5, align:5, regf:3 },   // 21/25 per KSA report
+    kpi_seed: { sku:"10 hero SKUs (Phase 1)", ctr:">7% Arabic / >5% English", cr:">10%", aov:"SAR 70+", repeat:">25% (90-day)" }
+  },
+
+  "Qatar": {
+    flag: "🇶🇦",
+    size: {
+      market_value:   { value: NA, src: "Requires Statista / Euromonitor sauces & condiments line item (QA)" },
+      cagr:           { value: NA, src: "Requires IMARC GCC condiments forecast" },
+      ecom_share:     { value: NA, src: "Requires IGD / Statista online-grocery penetration figure" },
+      online_grocery: { value: NA, src: "Requires Statista Digital Market Insights — Online Grocery (QA)" },
+      platforms: {
+        value: ["Talabat", "Snoonu", "Rafeeq", "Carrefour Qatar (online)", "Lulu Online"],
+        src: "Operator disclosures & market reporting"
+      }
+    },
+    competition: [],
+    demographics: {
+      population:  { value: "≈ 3.0 million", src: "World Bank, latest available" },
+      diaspora:    { value: "South Asian majority of workforce; sizeable Pakistani community (directional — verify count)", src: "UN DESA Migrant Stock / MOFA estimates" },
+      age_cohort:  { value: NA, src: "Requires Qatar Planning & Statistics Authority age-band data" },
+      cities:      { value: [
+        {name:"Doha", note:"Capital; e-commerce core", x:60, y:54},
+        {name:"Al Rayyan", note:"Adjacent metro", x:48, y:50},
+        {name:"Lusail", note:"New planned city", x:62, y:42},
+        {name:"Al Wakrah", note:"Southern node", x:62, y:70}
+      ], src: "Qatar Planning & Statistics Authority" },
+      profile:     { value: NA, src: "Requires Nielsen / Euromonitor shopper-behaviour panel" }
+    }
+  },
+
+  "Malaysia": {
+    flag: "🇲🇾",
+    size: {
+      market_value:   { value: NA, src: "Requires Statista / Euromonitor sauces & condiments line item (MY)" },
+      cagr:           { value: NA, src: "Requires IMARC Malaysia condiments forecast" },
+      ecom_share:     { value: NA, src: "Requires IGD / Statista online-grocery penetration figure" },
+      online_grocery: { value: NA, src: "Requires Statista Digital Market Insights — Online Grocery (MY)" },
+      platforms: {
+        value: ["Shopee", "Lazada", "Lotus's online", "Jaya Grocer", "HappyFresh", "Mydin online"],
+        src: "Operator disclosures & market reporting"
+      }
+    },
+    competition: [],
+    demographics: {
+      population:  { value: "≈ 34 million", src: "World Bank, latest available" },
+      diaspora:    { value: "Smaller Pakistani diaspora; market is halal-mainstream — diaspora is a weaker wedge than in GCC (qualitative)", src: "UN DESA Migrant Stock (precise count not traced)" },
+      age_cohort:  { value: NA, src: "Requires Department of Statistics Malaysia (DOSM) age-band data" },
+      cities:      { value: [
+        {name:"Kuala Lumpur", note:"Capital; e-commerce core", x:40, y:56},
+        {name:"George Town (Penang)", note:"Northern hub", x:24, y:28},
+        {name:"Shah Alam", note:"Klang Valley industrial", x:36, y:58},
+        {name:"Johor Bahru", note:"Southern gateway", x:52, y:80}
+      ], src: "DOSM urban population data" },
+      profile:     { value: NA, src: "Requires Nielsen / Euromonitor shopper-behaviour panel" }
+    }
+  }
+};
+
+/* Scorecard parameters (analyst-rated, 1–5). UAE benchmark fixed at 23/25. */
+const SCORE_PARAMS = [
+  { key: "size",    label: "Market Size & Trajectory",            hint: "Absolute value + growth momentum of the condiments / online-grocery opportunity." },
+  { key: "digital", label: "Digital Infrastructure & E-Com Maturity", hint: "Platform depth, payments, last-mile & q-commerce grocery readiness." },
+  { key: "gap",     label: "Unoccupied Premium-Ethnic Space",     hint: "Competitive whitespace for a premium Pakistani hot-sauce / condiment brand." },
+  { key: "align",   label: "Dipitt Strategic Alignment",          hint: "Diaspora density + halal compliance fit." },
+  { key: "regf",    label: "Regulatory & Import Friction (inverse)", hint: "Higher score = LOWER friction (easy filing, clear labelling laws)." }
+];
+const UAE_BENCHMARK_SCORE = 23; // hardcoded per spec
+
+/* Phase-1 KPI scaffold — internal targets, analyst-entered (not external facts). */
+const KPI_PHASES = [
+  { phase: "Months 1–3 · Foundational", color:"#991B1B", metrics: [
+    { key:"sku",  label:"SKU Listings Live (count target)", placeholder:"e.g. 12" },
+    { key:"ctr",  label:"Target Click-Through Rate (CTR %)", placeholder:"e.g. 1.8" },
+    { key:"cr",   label:"Target Conversion Rate (CR %)",     placeholder:"e.g. 2.5" }
+  ]},
+  { phase: "Months 3–6 · Scaling", color:"#B91C1C", metrics: [
+    { key:"vol",  label:"Target Monthly Order Volume",        placeholder:"e.g. 1,500" },
+    { key:"aov",  label:"Expected Average Order Value (AOV)", placeholder:"e.g. 95 (local)" }
+  ]},
+  { phase: "Months 6–12 · Maturation", color:"#7F1D1D", metrics: [
+    { key:"share", label:"Volume-based Market Share Target (%)", placeholder:"e.g. 1.2" },
+    { key:"repeat",label:"Projected 90-Day Repeat Purchase Rate (%)", placeholder:"e.g. 28" }
+  ]}
+];
+const KPI_STORE = {}; // in-session, keyed by country+phase+metric
+
+/* ------------------------------------------------------------------ */
+/*  COMPARISON LAYER — numeric values for charts (all from the reports) */
+/*  Percentages & counts are unit-consistent across markets.           */
+/*  Penetration uses the midpoint of the reported range (labelled).    */
+/*  Markets without a refined report are available:false -> never plotted. */
+/* ------------------------------------------------------------------ */
+const COMPARE_DATA = {
+  "United Kingdom":       { available:true, short:"UK",  cagr:8.5,  pen:13.5, pen_label:"~12–15%", mobile:74, diaspora_sa:4.2 },
+  "United States":        { available:true, short:"US",  cagr:11.5, pen:13.4, pen_label:"13.4%",    mobile:65, diaspora_sa:5.4 },
+  "United Arab Emirates": { available:true, short:"UAE", cagr:14.2, pen:13.0, pen_label:"~12–14%", mobile:80, diaspora_sa:5.75 },
+  "Saudi Arabia":         { available:true, short:"KSA", cagr:15.87,pen:7.0,  pen_label:"~6–8%",   mobile:78, diaspora_sa:6.0 },
+  "Qatar":                { available:false, short:"QA" },
+  "Malaysia":             { available:false, short:"MY" }
+};
+const CMP_SRC = "CAGR: IGD/Statista, Grand View, Mordor, IMARC (2024). Penetration: Kantar/FMI/Statista (range midpoints). Diaspora: ONS / US Census / ILO (South Asian total).";
+
+// distinct, on-brand colour per market
+const CMP_COLOR = {
+  "United Kingdom":"#1F2226", "United States":"#991B1B",
+  "United Arab Emirates":"#B45309", "Saudi Arabia":"#15803D"
+};
+const hexA = (hex, a) => { const n=parseInt(hex.slice(1),16); return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`; };
+
+const CHARTS = {}; // live Chart.js instances, destroyed before re-render
+
+/* Effective scorecard values for a market: analyst overrides if complete, else the report seed. */
+function getScores(c){
+  const d = MARKET_DATA[c], s = STATE.scores[c];
+  if (s && SCORE_PARAMS.every(p => s[p.key] != null)) return SCORE_PARAMS.map(p => s[p.key]);
+  if (d.scorecard_seed) return SCORE_PARAMS.map(p => d.scorecard_seed[p.key]);
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  TAB DEFINITIONS                                                    */
+/* ------------------------------------------------------------------ */
+const TABS = [
+  { id:"size",        label:"1 · Market Size",        render: renderSize },
+  { id:"competition", label:"2 · Competition & Pricing", render: renderCompetition },
+  { id:"demographics",label:"3 · Demographics",       render: renderDemographics },
+  { id:"scorecard",   label:"4 · Attractiveness",     render: renderScorecard },
+  { id:"kpis",        label:"5 · Phase-1 KPIs",       render: renderKPIs },
+  { id:"compare",     label:"6 · Compare Markets",    render: renderCompare }
+];
+
+/* ------------------------------------------------------------------ */
+/*  HELPERS                                                            */
+/* ------------------------------------------------------------------ */
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const isNA = (v) => v === NA;
+const cell = (v) => isNA(v) ? naSpan : esc(v);
+function srcLine(src){ return `<div class="src mt-1 flex items-start gap-1"><span class="text-brand-700">◆</span><span>Source: ${esc(src)}</span></div>`; }
+function sectionTitle(t, sub){
+  return `<div class="mb-5">
+    <h2 class="font-display text-2xl sm:text-3xl font-semibold tracking-tight">${esc(t)}</h2>
+    ${sub ? `<p class="text-sm text-gray-500 mt-1 max-w-2xl">${esc(sub)}</p>` : ""}
+  </div>`;
+}
+function card(inner, extra=""){
+  return `<div class="bg-white border border-slate1 rounded-xl p-5 shadow-[0_1px_2px_rgba(31,34,38,0.04)] ${extra}">${inner}</div>`;
+}
+
+/* Map a platform name to a logo domain (Clearbit). Returns null if no confident match. */
+function platformLogo(name){
+  const map = [
+    ["ocado","ocado.com"],["amazon","amazon.com"],["whole foods","wholefoodsmarket.com"],
+    ["tesco","tesco.com"],["sainsbury","sainsburys.co.uk"],["asda","asda.com"],["morrison","morrisons.com"],
+    ["deliveroo","deliveroo.co.uk"],["getir","getir.com"],["walmart","walmart.com"],["instacart","instacart.com"],
+    ["target","target.com"],["thrive","thrivemarket.com"],["doordash","doordash.com"],["gopuff","gopuff.com"],
+    ["tiktok","tiktok.com"],["noon","noon.com"],["talabat","talabat.com"],["carrefour","carrefour.com"],
+    ["lulu","luluhypermarket.com"],["instashop","instashop.com"],["hungerstation","hungerstation.com"],
+    ["shopee","shopee.com"],["lazada","lazada.com"],["happyfresh","happyfresh.com"],["snoonu","snoonu.com"]
+  ];
+  const n = name.toLowerCase();
+  const hit = map.find(([k]) => n.includes(k));
+  return hit ? hit[1] : null;
+}
+const firstAlpha = (s) => (String(s).match(/[A-Za-z]/) || ["•"])[0];
+
+/* ================================================================== */
+/*  TAB 1 — MARKET SIZE & E-COMMERCE                                  */
+/* ================================================================== */
+function renderSize(d){
+  const s = d.size;
+  const stat = (label, obj) => `
+    <div class="bg-white border border-slate1 rounded-xl p-5">
+      <div class="text-[11px] uppercase tracking-wider text-gray-500">${esc(label)}</div>
+      <div class="font-display text-2xl font-semibold mt-1 ${isNA(obj.value)?'':'text-ink'}">${cell(obj.value)}</div>
+      ${srcLine(obj.src)}
+    </div>`;
+
+  const platforms = s.platforms.value.map((p,i)=>{
+    const dom = platformLogo(p);
+    const logo = dom
+      ? `<span class="h-8 w-8 shrink-0 rounded-md bg-white border border-slate1 grid place-items-center overflow-hidden">
+           <img src="https://logo.clearbit.com/${dom}" alt="" class="h-6 w-6 object-contain"
+                onerror="this.style.display='none';this.parentElement.querySelector('.mono').style.display='grid'">
+           <span class="mono h-8 w-8 place-items-center text-[12px] font-bold text-brand-700 bg-brand-50" style="display:none">${esc(firstAlpha(p))}</span>
+         </span>`
+      : `<span class="h-8 w-8 shrink-0 rounded-md bg-brand-50 grid place-items-center text-[12px] font-bold text-brand-700">${esc(firstAlpha(p))}</span>`;
+    return `
+    <li class="flex items-center gap-3 py-3 ${i? 'border-t border-slate1':''}">
+      <span class="h-6 w-6 shrink-0 grid place-items-center rounded-full bg-ink text-white text-[11px] font-bold">${i+1}</span>
+      ${logo}
+      <span class="font-medium">${esc(p)}</span>
+    </li>`;
+  }).join("");
+
+  return `
+  ${sectionTitle("Market Size & E-Commerce Data", "Core numeric indicators for the sauces & condiments and online-grocery opportunity.")}
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+    ${stat("Sauces & Condiments Market Value (USD, latest)", s.market_value)}
+    ${stat("Market CAGR (%)", s.cagr)}
+    ${stat("E-Commerce Share of Grocery (%)", s.ecom_share)}
+    ${stat("Online Grocery Market Value", s.online_grocery)}
+  </div>
+
+  ${card(`
+    <h3 class="font-display text-lg font-semibold mb-1">Dominant Local E-Commerce Players (Grocery)</h3>
+    <p class="text-sm text-gray-500 mb-2">Channels Dipitt would list on, in vertical priority order.</p>
+    <ul>${platforms}</ul>
+    ${srcLine(s.platforms.src)}
+  `, "mb-6")}
+
+  <div class="rounded-xl border-l-4 border-brand-700 bg-brand-50 p-5">
+    <div class="text-[11px] uppercase tracking-wider text-brand-800 font-bold mb-1">Strategic Directive · Dipitt</div>
+    <p class="text-sm text-ink leading-relaxed">
+      Lead with marketplace listings on the top one or two platforms before committing to owned-fulfilment.
+      Anchor positioning on <strong>premium Pakistani hot-sauce heritage + halal credentials</strong>, and pressure-test the
+      condiments market value and CAGR against a verified Euromonitor/IMARC figure before any inventory commitment —
+      those cells must not be circulated while reading <span class="na">${NA}</span>.
+    </p>
+  </div>`;
+}
+
+/* ================================================================== */
+/*  TAB 2 — COMPETITION & LIVE PRICING                                */
+/* ================================================================== */
+function renderCompetition(d){
+  const cols = ["Brand Name","Country of Origin","Est. Market Share (%)","Price Range / Unit (Local)","Digital Footprint","Threat Level","Strategic Counter-Move"];
+  const priceTag = `<span class="block text-[10px] font-semibold text-amber-700 mt-1">⚠️ VERIFY LIVE — Cross-reference Amazon/Noon/Local Retailer</span>`;
+
+  // Use the market's own competitor set if present; otherwise the directional placeholder set (share/price/threat -> NA).
+  const seeded = Array.isArray(d.competition) && d.competition.length > 0;
+  const rowsData = seeded ? d.competition : [
+    { brand:"Mainstream PK condiment (e.g. National / Mehran)", origin:"Pakistan", footprint:"Med" },
+    { brand:"Local / regional hot sauce", origin:"Regional", footprint:"Med" },
+    { brand:"Western premium hot-sauce brand", origin:"USA / Intl.", footprint:"High" },
+    { brand:"Private-label retailer condiments", origin:"Local retailer", footprint:"High" }
+  ];
+
+  const td = (v) => (v == null || isNA(v)) ? naSpan : esc(v);
+  const rows = rowsData.map(c => `
+    <tr class="border-t border-slate1 align-top">
+      <td class="px-3 py-3 font-medium">${esc(c.brand)}</td>
+      <td class="px-3 py-3">${esc(c.origin)}</td>
+      <td class="px-3 py-3">${td(c.share)}</td>
+      <td class="px-3 py-3 bg-amber-50">${td(c.price)}${priceTag}</td>
+      <td class="px-3 py-3">${esc(c.footprint || NA)}</td>
+      <td class="px-3 py-3">${td(c.threat)}</td>
+      <td class="px-3 py-3 text-[13px]">${td(c.counter)}</td>
+    </tr>`).join("");
+
+  const footnote = seeded
+    ? `Share & competitor identity from the market report (see source below). Every price is from an audit on the date noted, but remains flagged for same-day live verification before any quote. <br><span class="text-brand-700">◆</span> Source: ${esc(d.competition_src || "Market entry report")}`
+    : `Competitor identity & origin are directional. Market share, unit pricing, threat level and counter-moves must be populated from a verified Nielsen / Euromonitor study or primary retail audit — they are intentionally withheld here.`;
+
+  return `
+  ${sectionTitle("Competition & Live Pricing", "Competitor landscape mapping. Pricing is always flagged for live verification regardless of source.")}
+
+  <div class="rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-sm px-4 py-3 mb-2 flex items-start gap-2">
+    <span class="text-lg leading-none">⚠️</span>
+    <span><strong>Live-pricing volatility.</strong> Every price cell is flagged for live verification. Marketplace prices on Amazon/Noon and local retailers move with promotions, FX and stock — never quote a price from this portal without a same-day cross-reference.</span>
+  </div>
+
+  <div class="overflow-x-auto rounded-xl border border-slate1 bg-white">
+    <table class="w-full text-sm">
+      <thead class="bg-ink text-white text-left text-[12px] uppercase tracking-wide">
+        <tr>${cols.map(c=>`<th class="px-3 py-3 font-semibold ${c.includes('Price')?'bg-amber-700':''}">${esc(c)}</th>`).join("")}</tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>
+  <p class="src mt-3">${footnote}</p>`;
+}
+
+/* ================================================================== */
+/*  TAB 3 — DEMOGRAPHICS & GEOGRAPHY                                  */
+/* ================================================================== */
+function renderDemographics(d){
+  const dm = d.demographics;
+  const block = (label, obj) => `
+    <div class="py-4 border-t border-slate1 first:border-t-0 first:pt-0">
+      <div class="text-[11px] uppercase tracking-wider text-gray-500">${esc(label)}</div>
+      <div class="mt-1 font-medium leading-relaxed">${cell(obj.value)}</div>
+      ${srcLine(obj.src)}
+    </div>`;
+
+  return `
+  ${sectionTitle("Consumer Demographics & Geography", "Population base, diaspora wedge, and the urban hotspots to prioritise for online-grocery fulfilment.")}
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="space-y-6">
+      ${card(diasporaVisual(d.diaspora_metrics, dm.diaspora))}
+      ${card(`
+        <div class="text-[11px] uppercase tracking-wider text-ink font-bold mb-3">Local Cohort</div>
+        ${block("Total Country Population", dm.population)}
+        ${block("Core Target Age Cohort (18–45)", dm.age_cohort)}
+        ${block("Shopper Profile — basket size · frequency · wallet share", dm.profile)}
+      `)}
+    </div>
+
+    ${card(hotspotMap(dm.cities))}
+  </div>`;
+}
+
+/* CSS concentration gauge — South Asian diaspora as a share of total population. */
+function diasporaVisual(m, diaspora){
+  const head = `<div class="text-[11px] uppercase tracking-wider text-brand-700 font-bold mb-3">Diaspora Cohort (pre-sold audience)</div>`;
+  if (!m) {
+    // no numeric basis (e.g. Qatar / Malaysia) — show the qualitative figure + honest note
+    return `${head}
+      <div class="mt-1 font-medium leading-relaxed">${cell(diaspora.value)}</div>
+      <p class="src mt-2">Concentration not yet quantified for this market — populate <em>diaspora_metrics</em> from a verified census to activate the gauge.</p>
+      ${srcLine(diaspora.src)}`;
+  }
+  const pctRaw = (m.sa / m.pop) * 100;
+  const pct = pctRaw >= 10 ? Math.round(pctRaw) : pctRaw.toFixed(1);
+  const w = Math.min(100, pctRaw);
+  const muslim = m.muslim != null ? `${m.muslim}M` : (m.muslim_pct != null ? `${m.muslim_pct}% of pop` : null);
+  const chip = (label, val) => `<span class="chip"><span class="text-[10px] uppercase tracking-wider text-gray-500">${label}</span><span class="font-display text-lg font-semibold">${val}</span></span>`;
+
+  return `${head}
+    <div class="flex items-end justify-between mb-1">
+      <span class="text-sm text-gray-500 max-w-[60%] leading-snug">South Asian diaspora as a share of total population</span>
+      <span class="font-display text-4xl font-bold text-brand-700 leading-none">${pct}%</span>
+    </div>
+    <div class="h-4 rounded-full bg-slate1 overflow-hidden mt-2">
+      <div class="h-full rounded-full transition-all duration-700" style="width:${w}%;background:linear-gradient(90deg,#B91C1C,#991B1B)"></div>
+    </div>
+    <div class="text-[11px] text-gray-500 mt-1.5">≈ ${m.sa}M South Asians within ≈ ${m.pop}M total population${pctRaw>40?' — among the highest diaspora densities of any market Dipitt targets':''}.</div>
+    <div class="flex flex-wrap gap-2 mt-4">
+      ${chip("Pakistani-origin", m.pak+"M")}
+      ${chip("South Asian total", m.sa+"M")}
+      ${muslim ? chip("Muslim consumers", muslim) : ""}
+    </div>
+    <p class="text-xs text-gray-500 mt-3 leading-relaxed">${esc(diaspora.value)}</p>
+    ${srcLine(diaspora.src)}`;
+}
+
+/* Interactive schematic SVG map — pulsing pins sized by launch priority, hover for detail. */
+function hotspotMap(citiesObj){
+  const cities = citiesObj.value;
+  // grid lines
+  let grid = "";
+  for (let gx=12.5; gx<100; gx+=12.5) grid += `<line x1="${gx}" y1="0" x2="${gx}" y2="70" stroke="#E5E2DD" stroke-width="0.25"/>`;
+  for (let gy=11.7; gy<70; gy+=11.7) grid += `<line x1="0" y1="${gy}" x2="100" y2="${gy}" stroke="#E5E2DD" stroke-width="0.25"/>`;
+
+  const pins = cities.map((c,i)=>{
+    const r = i===0 ? 2.4 : i===1 ? 2.0 : 1.7;
+    const col = i===0 ? "#991B1B" : i===1 ? "#B91C1C" : "#1F2226";
+    const delay = (i*0.3).toFixed(1);
+    // label flips to the left near the right edge to avoid clipping
+    const left = c.x > 64;
+    const lw = Math.max(16, c.name.length*1.55 + 5);
+    const lx = left ? -(lw + r + 1) : (r + 1);
+    const tx = lx + 2;
+    return `<g class="map-pin">
+      <circle class="pin-ping" cx="${c.x}" cy="${c.y}" r="${r}" fill="${col}"/>
+      <circle class="pin-core" cx="${c.x}" cy="${c.y}" r="${r}" fill="${col}" stroke="#fff" stroke-width="0.5"/>
+      <title>${esc(c.name)} — ${esc(c.note||'')}</title>
+      <g class="pin-label" transform="translate(${c.x},${c.y})">
+        <rect x="${lx}" y="-3.4" width="${lw}" height="6.4" rx="1.4" fill="#1F2226"/>
+        <text x="${tx}" y="1.1" fill="#fff" font-size="2.9" font-weight="700" font-family="Archivo, sans-serif">${esc(c.name)}</text>
+      </g>
+    </g>`;
+  }).join("");
+
+  // ranked legend (keeps the priority order available as text + on touch screens)
+  const legend = cities.map((c,i)=>`
+    <li class="flex items-start gap-2 py-1.5 ${i?'border-t border-slate1':''}">
+      <span class="h-5 w-5 mt-0.5 shrink-0 grid place-items-center rounded-full text-white text-[10px] font-bold" style="background:${i===0?'#991B1B':i===1?'#B91C1C':'#1F2226'}">${i+1}</span>
+      <span class="text-sm"><span class="font-medium">${esc(c.name)}</span><span class="block text-xs text-gray-500">${esc(c.note||'')}</span></span>
+    </li>`).join("");
+
+  return `
+    <h3 class="font-display text-lg font-semibold">Urban E-Commerce Hotspots</h3>
+    <p class="text-xs text-gray-500 mb-3">Schematic positioning (not to scale) — dot size = launch priority, largest first. Hover a pin for detail.</p>
+    <div class="rounded-lg border border-slate1 bg-slate0 p-3 mb-4">
+      <svg viewBox="-12 -6 124 82" style="width:100%;height:auto;overflow:visible" role="img" aria-label="Map of priority cities">
+        <rect x="0" y="0" width="100" height="70" rx="2" fill="#FFFFFF" stroke="#E5E2DD" stroke-width="0.4"/>
+        ${grid}
+        ${pins}
+      </svg>
+    </div>
+    <ol class="mb-1">${legend}</ol>
+    ${srcLine(citiesObj.src)}`;
+}
+
+/* ================================================================== */
+/*  TAB 4 — MARKET ATTRACTIVENESS SCORECARD                           */
+/* ================================================================== */
+function renderScorecard(d){
+  const country = STATE.target_country;
+  if(!STATE.scores[country]){
+    // seed from the market report if available; otherwise leave null for analyst rating
+    STATE.scores[country] = {};
+    SCORE_PARAMS.forEach(p => STATE.scores[country][p.key] = (d.scorecard_seed && d.scorecard_seed[p.key] != null) ? d.scorecard_seed[p.key] : null);
+  }
+  const scores = STATE.scores[country];
+
+  const rows = SCORE_PARAMS.map(p => {
+    const v = scores[p.key];
+    return `
+    <div class="py-4 border-t border-slate1 first:border-t-0">
+      <div class="flex items-center justify-between gap-3">
+        <div class="font-medium">${esc(p.label)}</div>
+        <div class="font-display text-xl font-semibold w-12 text-right ${v==null?'na text-base':''}">${v==null? '—' : v+'/5'}</div>
+      </div>
+      <p class="text-xs text-gray-500 mt-0.5 mb-2">${esc(p.hint)}</p>
+      <input type="range" min="0" max="5" step="1" value="${v==null?0:v}"
+        data-score="${p.key}" class="w-full">
+    </div>`;
+  }).join("");
+
+  const total = SCORE_PARAMS.reduce((a,p)=> a + (scores[p.key]||0), 0);
+  const rated = SCORE_PARAMS.every(p => scores[p.key] != null);
+  const totalDisplay = rated ? `${total}/25` : `<span class="na text-lg">${SCORE_PARAMS.some(p=>scores[p.key]!=null)?'Partial — complete all parameters':'Awaiting analyst rating'}</span>`;
+
+  // Benchmark comparison bars
+  const targetPct = (total/25)*100;
+  const benchPct  = (UAE_BENCHMARK_SCORE/25)*100;
+  const verdict = !rated ? "" :
+      total > UAE_BENCHMARK_SCORE ? `<span class="text-green-700 font-semibold">Outranks the UAE benchmark.</span>`
+    : total === UAE_BENCHMARK_SCORE ? `<span class="text-amber-700 font-semibold">Level with the UAE benchmark.</span>`
+    : `<span class="text-brand-700 font-semibold">Below the UAE benchmark (${UAE_BENCHMARK_SCORE}/25).</span>`;
+
+  return `
+  ${sectionTitle("Market Attractiveness Scorecard", "Analyst-rated, 1–5 per parameter. Scores are strategic judgement (not external statistics) — set them deliberately. Benchmarked against the UAE, Dipitt's historical reference market.")}
+
+  ${card(`
+    <div class="flex items-center justify-between mb-1">
+      <h3 class="font-display text-lg font-semibold">${esc(country)} — Evaluation</h3>
+      <span class="text-2xl">${d.flag||''}</span>
+    </div>
+    ${d.scorecard_seed ? `<p class="text-xs text-gray-500 mb-2">Pre-filled from the market entry report, mapped onto this portal's five parameters. Note: the report scores <em>Pricing Headroom</em> where this portal scores <em>Market Size &amp; Trajectory</em> — sanity-check that row. Adjust any slider to override.</p>` : ``}
+    ${rows}
+    <div class="mt-5 pt-4 border-t-2 border-ink flex items-center justify-between">
+      <span class="font-display text-lg font-semibold">Composite Score</span>
+      <span class="font-display text-2xl font-bold text-brand-700">${totalDisplay}</span>
+    </div>
+  `, "mb-6")}
+
+  ${card(`
+    <h3 class="font-display text-lg font-semibold mb-4">Benchmark vs. UAE (23/25)</h3>
+    <div class="space-y-4">
+      <div>
+        <div class="flex justify-between text-sm mb-1"><span class="font-medium">${esc(country)}</span><span>${rated? total+'/25' : '—'}</span></div>
+        <div class="h-3 rounded-full bg-slate1 overflow-hidden"><div class="h-full bg-brand-700 transition-all duration-500" style="width:${rated?targetPct:0}%"></div></div>
+      </div>
+      <div>
+        <div class="flex justify-between text-sm mb-1"><span class="font-medium">UAE — Benchmark</span><span>${UAE_BENCHMARK_SCORE}/25</span></div>
+        <div class="h-3 rounded-full bg-slate1 overflow-hidden"><div class="h-full bg-ink transition-all duration-500" style="width:${benchPct}%"></div></div>
+      </div>
+    </div>
+    <p class="text-sm mt-4">${verdict || '<span class="text-gray-500">Complete all five ratings to generate a benchmark verdict.</span>'}</p>
+  `)}`;
+}
+
+/* ================================================================== */
+/*  TAB 5 — PHASE-1 E-COMMERCE KPIs                                   */
+/* ================================================================== */
+function renderKPIs(d){
+  const country = STATE.target_country;
+  const phases = KPI_PHASES.map((ph, idx) => {
+    const metrics = ph.metrics.map(m => {
+      const id = `${country}|${ph.phase}|${m.key}`;
+      const val = KPI_STORE[id] || "";
+      return `
+      <div class="py-3 border-t border-slate1 first:border-t-0">
+        <label class="text-[11px] uppercase tracking-wider text-gray-500">${esc(m.label)}</label>
+        <input type="text" data-kpi="${esc(id)}" value="${esc(val)}" placeholder="${esc(m.placeholder)}"
+          class="mt-1 w-full bg-slate0 border border-slate1 rounded-lg px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-700/40">
+      </div>`;
+    }).join("");
+    return `
+    <div class="relative pl-8">
+      <span class="absolute left-0 top-1 h-6 w-6 rounded-full text-white text-xs grid place-items-center font-bold" style="background:${ph.color}">${idx+1}</span>
+      <span class="absolute left-[11px] top-7 bottom-0 w-px bg-slate1"></span>
+      ${card(`
+        <h3 class="font-display text-lg font-semibold mb-1">${esc(ph.phase)}</h3>
+        ${metrics}
+      `, "mb-6")}
+    </div>`;
+  }).join("");
+
+  return `
+  ${sectionTitle("Phase 1 · E-Commerce Launch KPIs", "Chronological launch-velocity tracker. These are internal targets the export team sets — enter values to map the 12-month ramp.")}
+  <div class="relative">${phases}</div>
+  <p class="src">Targets are internal planning figures, not external market statistics, and are exempt from the source-attribution rule. In-session entries are not saved on refresh.</p>`;
+}
+
+/* ================================================================== */
+/*  TAB 6 — COMPARE MARKETS                                           */
+/* ================================================================== */
+function renderCompare(){
+  // market selector chips
+  const chips = Object.keys(MARKET_DATA).map(c => {
+    const cd = COMPARE_DATA[c];
+    const on = STATE.compare_selection.includes(c);
+    if (!cd.available) {
+      return `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate1 text-gray-400 text-sm cursor-not-allowed bg-slate0">
+        ${MARKET_DATA[c].flag||''} ${esc(c)} <span class="text-[10px] uppercase tracking-wide">no data</span></span>`;
+    }
+    const col = CMP_COLOR[c];
+    return `<button data-cmp="${esc(c)}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-sm font-medium transition"
+      style="${on ? `background:${col};border-color:${col};color:#fff` : `background:#fff;border-color:#E5E2DD;color:#1F2226`}">
+      <span class="h-2.5 w-2.5 rounded-full" style="background:${on?'#fff':col}"></span>${MARKET_DATA[c].flag||''} ${esc(c)}</button>`;
+  }).join("");
+
+  const chartCard = (title, sub, canvasId, h=320) => card(`
+    <h3 class="font-display text-lg font-semibold">${esc(title)}</h3>
+    <p class="text-sm text-gray-500 mb-3">${esc(sub)}</p>
+    <div style="position:relative;height:${h}px"><canvas id="${canvasId}"></canvas></div>
+  `);
+
+  return `
+  ${sectionTitle("Compare Markets", "Cross-market comparison on unit-consistent metrics. Currency-denominated values (market size, AOV) are deliberately excluded — they aren't comparable across £/$/AED/SAR without an FX assumption.")}
+
+  <div class="bg-white border border-slate1 rounded-xl p-4 mb-6">
+    <div class="text-[11px] uppercase tracking-wider text-gray-500 mb-2">Markets in view</div>
+    <div class="flex flex-wrap gap-2">${chips}</div>
+  </div>
+
+  <!-- Q1 -->
+  <div class="mb-2 flex items-center gap-2">
+    <span class="h-6 w-6 rounded-md bg-brand-700 text-white grid place-items-center text-xs font-bold">Q1</span>
+    <h2 class="font-display text-xl font-semibold">Which market should we prioritise?</h2>
+  </div>
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
+    ${chartCard("Attractiveness radar", "Each market across the five scorecard factors (out of 5) — shows where each one wins.", "cmpRadar", 360)}
+    ${chartCard("Composite score vs UAE benchmark", "Total out of 25. Dashed line = UAE benchmark (23/25).", "cmpComposite", 360)}
+  </div>
+
+  <!-- Q2 -->
+  <div class="mb-2 flex items-center gap-2">
+    <span class="h-6 w-6 rounded-md bg-ink text-white grid place-items-center text-xs font-bold">Q2</span>
+    <h2 class="font-display text-xl font-semibold">How fast is each market moving?</h2>
+  </div>
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    ${chartCard("Online-grocery CAGR (%)", "Headline growth speed of each market's online grocery channel.", "cmpCagr")}
+    ${chartCard("Maturity vs momentum", "Penetration today (x) against growth speed (y). Bubble size = South Asian diaspora. Top-right = big + fast.", "cmpBubble")}
+  </div>
+
+  <p class="src mt-5"><span class="text-brand-700">◆</span> ${esc(CMP_SRC)} Scorecard values reflect any analyst overrides made on Tab 4. Qatar &amp; Malaysia are excluded until a refined report populates them.</p>`;
+}
+
+/* Build (or rebuild) the four Chart.js charts for the current selection. */
+function buildCompareCharts(){
+  if (typeof Chart === "undefined") return;
+  Object.values(CHARTS).forEach(ch => { try { ch.destroy(); } catch(e){} });
+  const sel = STATE.compare_selection.filter(c => COMPARE_DATA[c] && COMPARE_DATA[c].available);
+  if (!sel.length) return;
+
+  Chart.defaults.font.family = "Archivo, system-ui, sans-serif";
+  Chart.defaults.color = "#4B5056";
+
+  // benchmark reference-line plugin (composite chart)
+  const benchLine = {
+    id:"benchLine",
+    afterDraw(chart){
+      const y = chart.scales.y; if(!y) return;
+      const yPix = y.getPixelForValue(UAE_BENCHMARK_SCORE);
+      const {left,right} = chart.chartArea, ctx = chart.ctx;
+      ctx.save(); ctx.setLineDash([6,4]); ctx.strokeStyle="#991B1B"; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.moveTo(left,yPix); ctx.lineTo(right,yPix); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle="#991B1B"; ctx.font="600 11px Archivo";
+      ctx.fillText("UAE benchmark 23", left+6, yPix-5); ctx.restore();
+    }
+  };
+  // bubble label plugin
+  const bubbleLabels = {
+    id:"bubbleLabels",
+    afterDatasetsDraw(chart){
+      const ctx=chart.ctx;
+      chart.data.datasets.forEach((ds,di)=>{
+        const meta=chart.getDatasetMeta(di);
+        meta.data.forEach((pt,i)=>{
+          ctx.save(); ctx.fillStyle="#1F2226"; ctx.font="700 12px Archivo";
+          ctx.textAlign="center"; ctx.fillText(ds.data[i].label, pt.x, pt.y-pt.options.radius-6); ctx.restore();
+        });
+      });
+    }
+  };
+
+  // ---- Radar ----
+  CHARTS.radar = new Chart(document.getElementById("cmpRadar"), {
+    type:"radar",
+    data:{
+      labels: SCORE_PARAMS.map(p => p.label.replace(/\s*\(.*\)/,"")),
+      datasets: sel.map(c => {
+        const v = getScores(c); const col = CMP_COLOR[c];
+        return { label:c, data:v, borderColor:col, backgroundColor:hexA(col,0.12),
+                 pointBackgroundColor:col, borderWidth:2, pointRadius:3 };
+      })
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      scales:{ r:{ min:0, max:5, ticks:{ stepSize:1, backdropColor:"transparent" }, pointLabels:{ font:{ size:11 } } } },
+      plugins:{ legend:{ position:"bottom" } } }
+  });
+
+  // ---- Composite bars ----
+  CHARTS.composite = new Chart(document.getElementById("cmpComposite"), {
+    type:"bar",
+    data:{ labels: sel.map(c=>COMPARE_DATA[c].short),
+      datasets:[{ label:"Composite / 25", data: sel.map(c=>getScores(c).reduce((a,b)=>a+b,0)),
+        backgroundColor: sel.map(c=>hexA(CMP_COLOR[c],0.85)), borderRadius:6, maxBarThickness:64 }] },
+    options:{ responsive:true, maintainAspectRatio:false,
+      scales:{ y:{ min:0, max:25, ticks:{ stepSize:5 } } },
+      plugins:{ legend:{ display:false } } },
+    plugins:[benchLine]
+  });
+
+  // ---- CAGR bars ----
+  CHARTS.cagr = new Chart(document.getElementById("cmpCagr"), {
+    type:"bar",
+    data:{ labels: sel.map(c=>COMPARE_DATA[c].short),
+      datasets:[{ label:"Online-grocery CAGR %", data: sel.map(c=>COMPARE_DATA[c].cagr),
+        backgroundColor: sel.map(c=>hexA(CMP_COLOR[c],0.85)), borderRadius:6, maxBarThickness:64 }] },
+    options:{ responsive:true, maintainAspectRatio:false,
+      scales:{ y:{ beginAtZero:true, ticks:{ callback:v=>v+"%" } } },
+      plugins:{ legend:{ display:false },
+        tooltip:{ callbacks:{ label:ctx=>` ${ctx.parsed.y}% CAGR` } } } }
+  });
+
+  // ---- Bubble: penetration (x) vs CAGR (y), r = diaspora ----
+  CHARTS.bubble = new Chart(document.getElementById("cmpBubble"), {
+    type:"bubble",
+    data:{ datasets: sel.map(c=>{ const d=COMPARE_DATA[c];
+      return { label:c, data:[{ x:d.pen, y:d.cagr, r:Math.max(8, d.diaspora_sa*3.2), label:d.short }],
+        backgroundColor:hexA(CMP_COLOR[c],0.55), borderColor:CMP_COLOR[c], borderWidth:2 }; }) },
+    options:{ responsive:true, maintainAspectRatio:false,
+      scales:{
+        x:{ title:{ display:true, text:"E-commerce grocery penetration (%) — maturity" }, min:0, suggestedMax:18, ticks:{ callback:v=>v+"%" } },
+        y:{ title:{ display:true, text:"Online-grocery CAGR (%) — momentum" }, beginAtZero:true, suggestedMax:18, ticks:{ callback:v=>v+"%" } } },
+      plugins:{ legend:{ position:"bottom" },
+        tooltip:{ callbacks:{ label:ctx=>{ const c=ctx.dataset.label, d=COMPARE_DATA[c];
+          return ` ${c}: ${d.pen_label} penetration, ${d.cagr}% CAGR, ${d.diaspora_sa}M SA diaspora`; } } } } },
+    plugins:[bubbleLabels]
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/*  RENDER ORCHESTRATION                                              */
+/* ------------------------------------------------------------------ */
+function buildCountrySelect(){
+  const sel = document.getElementById("countrySel");
+  sel.innerHTML = Object.keys(MARKET_DATA).map(c =>
+    `<option ${c===STATE.target_country?'selected':''}>${MARKET_DATA[c].flag||''} ${esc(c)}${MARKET_DATA[c].benchmark?' · Benchmark':''}</option>`
+  ).join("");
+}
+
+function buildTabs(){
+  const nav = document.getElementById("tabNav");
+  nav.innerHTML = TABS.map(t =>
+    `<button class="tab-btn py-3 px-1" data-tab="${t.id}" data-active="${t.id===STATE.active_tab}">${esc(t.label)}</button>`
+  ).join("");
+  nav.querySelectorAll(".tab-btn").forEach(btn =>
+    btn.addEventListener("click", () => { STATE.active_tab = btn.dataset.tab; render(); })
+  );
+}
+
+function render(){
+  const data = MARKET_DATA[STATE.target_country];
+
+  // ribbon + tab active states
+  document.getElementById("ribbonCountry").textContent = (data.flag? data.flag+' ':'') + STATE.target_country;
+  document.getElementById("ribbonYear").textContent = STATE.current_year;
+  document.querySelectorAll(".tab-btn").forEach(b => b.dataset.active = (b.dataset.tab===STATE.active_tab));
+
+  const tab = TABS.find(t => t.id === STATE.active_tab);
+  const html = tab.render(data);
+  const mount = document.getElementById("tabContent");
+  mount.innerHTML = `<div class="panel">${html}</div>`;
+
+  bindDynamicInputs();
+  if (STATE.active_tab === "compare") {
+    // charts need the canvases in the DOM; defer one frame
+    requestAnimationFrame(buildCompareCharts);
+  }
+}
+
+/* Bind inputs that live inside re-rendered panels */
+function bindDynamicInputs(){
+  // Scorecard sliders
+  document.querySelectorAll('input[data-score]').forEach(inp => {
+    inp.addEventListener('input', e => {
+      const key = e.target.dataset.score;
+      STATE.scores[STATE.target_country][key] = parseInt(e.target.value, 10);
+      render(); // recompute composite + benchmark
+    });
+  });
+  // KPI text fields (don't re-render — keep focus)
+  document.querySelectorAll('input[data-kpi]').forEach(inp => {
+    inp.addEventListener('input', e => { KPI_STORE[e.target.dataset.kpi] = e.target.value; });
+  });
+  // Compare-tab market chips
+  document.querySelectorAll('button[data-cmp]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const c = e.currentTarget.dataset.cmp;
+      const i = STATE.compare_selection.indexOf(c);
+      if (i >= 0) { if (STATE.compare_selection.length > 1) STATE.compare_selection.splice(i,1); }
+      else STATE.compare_selection.push(c);
+      render();
+    });
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/*  GLOBAL CONTROL BINDINGS                                           */
+/* ------------------------------------------------------------------ */
+function init(){
+  // pre-seed KPI targets from any market report that supplied them
+  Object.keys(MARKET_DATA).forEach(country => {
+    const seed = MARKET_DATA[country].kpi_seed;
+    if(!seed) return;
+    KPI_PHASES.forEach(ph => ph.metrics.forEach(m => {
+      if(seed[m.key] != null) KPI_STORE[`${country}|${ph.phase}|${m.key}`] = seed[m.key];
+    }));
+  });
+
+  buildCountrySelect();
+  buildTabs();
+
+  document.getElementById("countrySel").addEventListener("change", e => {
+    // strip flag/benchmark suffix to recover the raw key
+    const raw = e.target.value.replace(/^[^\w(]+/, '').replace(/\s·\sBenchmark$/, '').trim();
+    // robust match against keys
+    STATE.target_country = Object.keys(MARKET_DATA).find(k => raw.includes(k)) || raw;
+    render(); // instant cross-tab re-render
+  });
+
+  document.getElementById("yearSel").addEventListener("change", e => {
+    STATE.current_year = e.target.value;
+    render();
+  });
+
+  render();
+}
+
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
